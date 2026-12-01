@@ -19,8 +19,10 @@ config/icon="uid://dbdiskknw1asj"
 
 [autoload]
 
+LRDProfilerDebugger="*res://addons/lrd_profiler_debugger/lrd_profiler_debugger.gd"
+
 Console="*res://addons/rabbit_developer_console/rabbit_console.gd"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/rabbit_developer_console/plugin.cfg")
+enabled=PackedStringArray("res://addons/rabbit_developer_console/plugin.cfg", "res://addons/lrd_profiler_debugger/plugin.cfg")
