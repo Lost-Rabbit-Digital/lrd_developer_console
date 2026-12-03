@@ -17,6 +17,10 @@ var pause_enabled := false
 ## polling such as Input.is_key_pressed(); gate those on Console.is_visible() or the
 ## console_opened / console_closed signals.
 var block_game_input := true
+## Whether ` (and Ctrl+`) opens the console. Defaults to the console/toggle_key project setting
+## (true). With it off the console opens only through toggle_console(), such as the
+## "Console" option this adds to the LRD Profiler Debugger's radial menu when that autoload exists.
+var toggle_key_enabled := true
 var font_size := -1:
 	set(value):
 		font_size = value
@@ -588,12 +592,24 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	toggle_key_enabled = bool(ProjectSettings.get_setting(&"console/toggle_key", true))
 	var BuiltinCommands := load("res://addons/rabbit_developer_console/builtin_commands.gd")
 	_builtin_commands = BuiltinCommands.new(self)
 	_builtin_commands.register_all()
 	_builtin_command_names = PackedStringArray(console_commands.keys())
 	# Deferred: the root is still busy adding its children while autoloads run _ready().
 	_attach_input_shield.call_deferred()
+	_add_to_debug_menu.call_deferred()
+
+
+## Adds a "Console" option to the LRD Profiler Debugger's radial debug menu, if that autoload is
+## there and the console isn't locked out of this build.
+func _add_to_debug_menu() -> void:
+	if _release_locked or not is_inside_tree():
+		return
+	var debug_menu := get_node_or_null(^"/root/LRDProfilerDebugger")
+	if debug_menu and debug_menu.has_method(&"add_command"):
+		debug_menu.call(&"add_command", "Console", toggle_console, self)
 
 
 ## Blocks game input while the console is open (see block_game_input). It lives as a child of the
@@ -682,11 +698,11 @@ func _input(event : InputEvent) -> void:
 	if (!enabled):
 		return
 	if (event is InputEventKey):
-		if (event.get_physical_keycode_with_modifiers() == KEY_QUOTELEFT): # ~ key.
+		if (toggle_key_enabled and event.get_physical_keycode_with_modifiers() == KEY_QUOTELEFT): # ~ key.
 			if (event.pressed):
 				toggle_console()
 			get_tree().get_root().set_input_as_handled()
-		elif (event.physical_keycode == KEY_QUOTELEFT and event.is_command_or_control_pressed()): # Toggles console size or opens big console.
+		elif (toggle_key_enabled and event.physical_keycode == KEY_QUOTELEFT and event.is_command_or_control_pressed()): # Toggles console size or opens big console.
 			if (event.pressed):
 				if (control.visible):
 					toggle_size()
