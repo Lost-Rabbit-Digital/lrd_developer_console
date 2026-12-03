@@ -34,6 +34,8 @@ A Godot 4 in-game developer console with a Linux terminal theme. Press <kbd>~</k
 - **Game input blocked while typing** — held actions are released and stray keys are consumed, so WASD doesn't move the player while you type (see [Game Input While the Console Is Open](#game-input-while-the-console-is-open))
 - **Safe links** — only `http://` and `https://` links in console output can be opened
 - **Locked in release builds** by default; opt in with the `console/enable_on_release_build` project setting
+- **Optional toggle key** — set the `console/toggle_key` project setting to `false` to turn off <kbd>~</kbd> and <kbd>Ctrl</kbd>+<kbd>~</kbd>; the console then opens through `Console.toggle_console()`
+- **LRD Profiler Debugger integration** — when the `LRDProfilerDebugger` autoload is present, a "Console" option is added to its radial debug menu
 
 ---
 
