@@ -3,22 +3,29 @@ extends EditorPlugin
 
 const CONSOLE_THEME : String = &"console/theme"
 const CONSOLE_ENABLE_ON_RELEASE : String = &"console/enable_on_release_build"
+## Whether ` (and Ctrl+`) opens the console; read by rabbit_console.gd as a bool.
+const CONSOLE_TOGGLE_KEY : String = &"console/toggle_key"
 const AUTOLOAD_NAME := "Console"
 const AUTOLOAD_PATH := "res://addons/rabbit_developer_console/rabbit_console.gd"
 
 
 func _enter_tree():
-	var changed := false
-	changed = _register_setting(CONSOLE_THEME, "", {
+	# Defaults equal their initial value, which Godot never writes to project.godot, so
+	# registering them must not trigger a save (it would rewrite the file on every editor start).
+	_register_setting(CONSOLE_THEME, "", {
 		"name": CONSOLE_THEME,
 		"type": TYPE_STRING,
 		"hint": PROPERTY_HINT_FILE,
 		"hint_string": "*.tres",
-	}) or changed
-	changed = _register_setting(CONSOLE_ENABLE_ON_RELEASE, false, {
+	})
+	_register_setting(CONSOLE_ENABLE_ON_RELEASE, false, {
 		"name": CONSOLE_ENABLE_ON_RELEASE,
 		"type": TYPE_BOOL,
-	}) or changed
+	})
+	_register_setting(CONSOLE_TOGGLE_KEY, true, {
+		"name": CONSOLE_TOGGLE_KEY,
+		"type": TYPE_BOOL,
+	})
 
 	# The plugin is usually switched on by editing project.godot (the LRD Addon Manager does
 	# this), which never calls _enable_plugin(), so make sure the autoload exists on load too.
@@ -26,11 +33,6 @@ func _enter_tree():
 		add_autoload_singleton(AUTOLOAD_NAME, AUTOLOAD_PATH)
 		# The editor only queues its own save, which never happens if it quits right away
 		# (headless imports, CI), so save explicitly.
-		changed = true
-
-	# Only write project.godot when something was actually added, so opening the editor
-	# doesn't rewrite it every time.
-	if changed:
 		ProjectSettings.save()
 
 
@@ -53,13 +55,10 @@ func _autoload_is_ours() -> bool:
 	return path == AUTOLOAD_PATH
 
 
-## Adds a project setting with its default if it's missing. Returns true if it was added.
-func _register_setting(setting_name : String, default_value : Variant, info : Dictionary) -> bool:
-	var added := false
+## Adds a project setting with its default if it's missing and shows it in Project Settings.
+func _register_setting(setting_name : String, default_value : Variant, info : Dictionary) -> void:
 	if not ProjectSettings.has_setting(setting_name):
 		ProjectSettings.set_setting(setting_name, default_value)
-		added = true
 	ProjectSettings.add_property_info(info)
 	ProjectSettings.set_initial_value(setting_name, default_value)
 	ProjectSettings.set_as_basic(setting_name, true)
-	return added
