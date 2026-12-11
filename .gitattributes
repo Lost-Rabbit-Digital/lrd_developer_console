@@ -21,6 +21,8 @@
 /plugin_icon.png.import export-ignore
 /screenshot_*.png export-ignore
 /screenshot_*.png.import export-ignore
+# Asset Store screenshots and GIF.
+/media export-ignore
 /main.gd export-ignore
 /main.gd.uid export-ignore
 /main.tscn export-ignore

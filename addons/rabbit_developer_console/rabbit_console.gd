@@ -21,6 +21,16 @@ var block_game_input := true
 ## (true). With it off the console opens only through toggle_console(), such as the
 ## "Console" option this adds to the LRD Profiler Debugger's radial menu when that autoload exists.
 var toggle_key_enabled := true
+## Script of console commands run once at start-up, after the first frame (so commands the main
+## scene registers in _ready() exist). One command per line; blank lines and lines starting with
+## # or // are skipped. Defaults to the console/autoexec_file project setting
+## ("user://autoexec.txt"); empty turns it off. Not run while the console is locked out of a
+## release build. Change it before the console enters the tree (e.g. from an earlier autoload).
+var autoexec_path := "user://autoexec.txt"
+## Show engine errors and warnings (push_error(), push_warning(), script errors) in the console.
+## Needs Godot 4.5+ (OS.add_logger); does nothing on older versions. Defaults to the
+## console/capture_engine_errors project setting (true).
+var capture_engine_errors := true
 var font_size := -1:
 	set(value):
 		font_size = value
@@ -127,6 +137,215 @@ func add_command_autocomplete_list(command_name : String, param_list : PackedStr
 	command_parameters[command_name] = param_list
 
 
+# ---- Aliases ----
+
+## Alias name -> the command line it stands for.
+var console_aliases := {}
+## How deeply aliases may expand into other aliases (stops "alias a b" + "alias b a" loops).
+const MAX_ALIAS_DEPTH := 8
+
+
+## Makes [param alias_name] run [param command_line], which may hold several commands separated
+## by ';'. Words typed after the alias are appended to the expansion, so with
+## [code]add_alias("tp", "teleport")[/code], [code]tp 10 20[/code] runs [code]teleport 10 20[/code].
+## A registered command with the same name always wins over an alias.
+func add_alias(alias_name : String, command_line : String) -> void:
+	alias_name = alias_name.strip_edges()
+	if alias_name.is_empty() or alias_name.contains(" ") or alias_name.contains(";"):
+		push_error("Console.add_alias('%s'): alias names must be one word without ';'." % alias_name)
+		return
+	console_aliases[alias_name] = command_line.strip_edges()
+
+
+## Removes an alias added with add_alias() or the alias command.
+func remove_alias(alias_name : String) -> void:
+	console_aliases.erase(alias_name)
+
+
+# ---- Watches ----
+
+## Label -> Callable or expression String shown in the watch overlay.
+var _watches := {}
+var _watch_layer := CanvasLayer.new()
+var _watch_panel := PanelContainer.new()
+var _watch_label := Label.new()
+var _watch_timer := 0.0
+## Seconds between watch overlay refreshes.
+var watch_refresh_interval := 0.1
+
+
+## Shows [param source] live in a small overlay in the top-right corner, refreshed
+## [member watch_refresh_interval] times a second, whether or not the console is open.
+## [param source] is a Callable (its return value is shown) or a GDScript expression String,
+## evaluated with the current scene as its base: [code]add_watch("hp", "$Player.health")[/code]
+## is not valid Expression syntax, but [code]"get_node('Player').health"[/code] is.
+## Adding a label that already exists replaces it.
+func add_watch(label : String, source : Variant) -> void:
+	if not (source is Callable or source is String or source is StringName):
+		push_error("Console.add_watch('%s'): source must be a Callable or an expression String." % label)
+		return
+	_watches[label] = source
+	_refresh_watches()
+
+
+## Removes the watch called [param label].
+func remove_watch(label : String) -> void:
+	_watches.erase(label)
+	_refresh_watches()
+
+
+## Removes every watch and hides the overlay.
+func clear_watches() -> void:
+	_watches.clear()
+	_refresh_watches()
+
+
+## The labels currently watched, in the order they were added.
+func get_watch_labels() -> PackedStringArray:
+	return PackedStringArray(_watches.keys())
+
+
+## The current value of the watch [param label] as shown in the overlay.
+func get_watch_text(label : String) -> String:
+	if not _watches.has(label):
+		return ""
+	var source : Variant = _watches[label]
+	if source is Callable:
+		var callable : Callable = source
+		if not callable.is_valid():
+			return "<invalid callable>"
+		return str(callable.call())
+	var globals := get_expression_globals()
+	var expression := Expression.new()
+	if expression.parse(str(source), PackedStringArray(globals.keys())) != OK:
+		return "<error: %s>" % expression.get_error_text()
+	var base : Object = get_tree().current_scene if is_inside_tree() else null
+	var result : Variant = expression.execute(globals.values(), base, false)
+	if expression.has_execute_failed():
+		return "<error: %s>" % expression.get_error_text()
+	return str(result)
+
+
+## Names an expression can use besides the current scene's members: engine singletons
+## (Engine, Input, OS, Time...) and the game's autoloads, by name -> object.
+func get_expression_globals() -> Dictionary:
+	var globals := {}
+	for singleton_name in Engine.get_singleton_list():
+		globals[str(singleton_name)] = Engine.get_singleton(singleton_name)
+	if is_inside_tree():
+		if _autoload_names.is_empty():
+			for property in ProjectSettings.get_property_list():
+				var setting : String = property.name
+				if setting.begins_with("autoload/"):
+					_autoload_names.append(setting.trim_prefix("autoload/"))
+		for autoload_name in _autoload_names:
+			var node := get_tree().root.get_node_or_null(NodePath(autoload_name))
+			if node:
+				globals[autoload_name] = node
+	return globals
+
+var _autoload_names : PackedStringArray = []
+
+
+func _refresh_watches() -> void:
+	if _watches.is_empty():
+		_watch_panel.visible = false
+		return
+	var lines : PackedStringArray = []
+	for label in _watches:
+		lines.append("%s: %s" % [label, get_watch_text(label)])
+	_watch_label.text = "\n".join(lines)
+	_watch_panel.visible = true
+
+
+func _process(delta : float) -> void:
+	if _watches.is_empty():
+		return
+	_watch_timer += delta
+	if _watch_timer >= watch_refresh_interval:
+		_watch_timer = 0.0
+		_refresh_watches()
+
+
+func _build_watch_overlay() -> void:
+	_watch_layer.layer = 2
+	add_child(_watch_layer)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.05, 0.05, 0.75)
+	style.border_color = Color(0.0, 0.8, 0.0, 0.6)
+	style.set_border_width_all(1)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	_watch_panel.add_theme_stylebox_override("panel", style)
+	_watch_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_watch_panel.anchor_left = 1.0
+	_watch_panel.anchor_right = 1.0
+	_watch_panel.offset_left = -8
+	_watch_panel.offset_right = -8
+	_watch_panel.offset_top = 8
+	_watch_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_watch_panel.visible = false
+	_watch_label.add_theme_color_override("font_color", Color(0.0, 1.0, 0.0, 1.0))
+	_watch_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_watch_panel.add_child(_watch_label)
+	_watch_layer.add_child(_watch_panel)
+
+
+# ---- Engine error capture ----
+
+var _engine_logger : Object
+var _in_engine_log := false
+
+# Built at runtime so the addon still loads on Godot 4.3/4.4, which have no Logger class.
+const _ENGINE_LOGGER_SOURCE := """extends Logger
+var target : Callable
+func _log_error(function, file, line, code, rationale, editor_notify, error_type, script_backtraces):
+	if target.is_valid():
+		target.call_deferred(str(rationale if not str(rationale).is_empty() else code), str(file), int(line), int(error_type))
+func _log_message(message, error):
+	pass
+"""
+
+
+## Starts forwarding engine errors to the console, when this Godot version supports it.
+func _start_engine_log_capture() -> void:
+	if _engine_logger != null or not capture_engine_errors:
+		return
+	if not ClassDB.class_exists(&"Logger") or not OS.has_method(&"add_logger"):
+		return
+	var script := GDScript.new()
+	script.source_code = _ENGINE_LOGGER_SOURCE
+	if script.reload() != OK:
+		return
+	_engine_logger = script.new()
+	_engine_logger.set(&"target", _on_engine_error)
+	OS.call(&"add_logger", _engine_logger)
+
+
+func _stop_engine_log_capture() -> void:
+	if _engine_logger != null and OS.has_method(&"remove_logger"):
+		OS.call(&"remove_logger", _engine_logger)
+	_engine_logger = null
+
+
+## Prints an engine error or warning forwarded by the logger. error_type follows Logger.ErrorType:
+## 0 error, 1 warning, 2 script error, 3 shader error.
+func _on_engine_error(message : String, file : String, line : int, error_type : int) -> void:
+	if _in_engine_log or not is_inside_tree():
+		return
+	_in_engine_log = true
+	var where := ""
+	if not file.is_empty():
+		where = " [color=#666666](%s:%d)[/color]" % [escape_bbcode(file), line]
+	if error_type == 1:
+		print_line("[color=#ffff55]WARNING:[/color] %s%s" % [escape_bbcode(message), where])
+	else:
+		print_line("[color=#ff4444]ERROR:[/color] %s%s" % [escape_bbcode(message), where])
+	_in_engine_log = false
+
+
 func _enter_tree() -> void:
 	_apply_release_lock()
 	var console_history_file := FileAccess.open(resolved_history_path(), FileAccess.READ) if not _release_locked else null
@@ -141,6 +360,7 @@ func _enter_tree() -> void:
 		if theme:
 			control.theme = theme
 
+	_build_watch_overlay()
 	var canvas_layer := CanvasLayer.new()
 	canvas_layer.layer = 3
 	add_child(canvas_layer)
@@ -575,6 +795,7 @@ func _update_font_size():
 
 
 func _exit_tree() -> void:
+	_stop_engine_log_capture()
 	if is_instance_valid(_input_shield):
 		# queue_free, not free: on quit the root is busy removing its children.
 		_input_shield.queue_free()
@@ -600,6 +821,28 @@ func _ready() -> void:
 	# Deferred: the root is still busy adding its children while autoloads run _ready().
 	_attach_input_shield.call_deferred()
 	_add_to_debug_menu.call_deferred()
+	if _release_locked:
+		return
+	if ProjectSettings.has_setting(&"console/capture_engine_errors"):
+		capture_engine_errors = bool(ProjectSettings.get_setting(&"console/capture_engine_errors"))
+	_start_engine_log_capture()
+	if ProjectSettings.has_setting(&"console/autoexec_file"):
+		autoexec_path = str(ProjectSettings.get_setting(&"console/autoexec_file"))
+	_run_autoexec_after_first_frame()
+
+
+## Waits one frame, so the main scene has registered its commands, then runs autoexec_path.
+func _run_autoexec_after_first_frame() -> void:
+	await get_tree().process_frame
+	if is_inside_tree():
+		run_autoexec()
+
+
+## Runs the commands in autoexec_path, if that file exists. Returns true if it ran.
+func run_autoexec() -> bool:
+	if _release_locked or autoexec_path.is_empty() or not FileAccess.file_exists(autoexec_path):
+		return false
+	return _builtin_commands.run_script_file(autoexec_path)
 
 
 ## Adds a "Console" option to the LRD Profiler Debugger's radial debug menu, if that autoload is
@@ -811,10 +1054,14 @@ func autocomplete() -> void:
 				return
 	else:
 		suggesting = true
+		# Only the last command of a ';' chain is completed; the earlier ones are kept as typed.
+		var chain := _split_chain_prefix(line_edit.text)
+		var chain_prefix : String = chain[0]
+		var current_text : String = chain[1]
 
-		if (" " in line_edit.text): # We're searching for a parameter to autocomplete
-			var split_text := parse_line_input(line_edit.text)
-			if (line_edit.text.ends_with(" ")): # "vsync " -> complete an empty parameter
+		if (" " in current_text): # We're searching for a parameter to autocomplete
+			var split_text := parse_line_input(current_text)
+			if (current_text.ends_with(" ")): # "vsync " -> complete an empty parameter
 				split_text.append("")
 			if (split_text.size() > 1):
 				var cmd_match := _match_command_from_tokens(split_text)
@@ -826,7 +1073,7 @@ func autocomplete() -> void:
 						var cmd_display := matched_cmd.replace("_", " ")
 						for param in command_parameters[matched_cmd]:
 							if (param_input in param):
-								suggestions.append(str(cmd_display, " ", param))
+								suggestions.append(str(chain_prefix, cmd_display, " ", param))
 		else:
 			var sorted_commands := []
 			for command in console_commands:
@@ -835,15 +1082,15 @@ func autocomplete() -> void:
 			sorted_commands.sort()
 			sorted_commands.reverse()
 
-			var search_text := line_edit.text.replace("_", " ")
+			var search_text := current_text.replace("_", " ")
 			var prev_index := 0
 			for command_display in sorted_commands:
 				if (!search_text || command_display.contains(search_text)):
 					var index : int = command_display.find(search_text)
 					if (index <= prev_index):
-						suggestions.push_front(command_display)
+						suggestions.push_front(chain_prefix + command_display)
 					else:
-						suggestions.push_back(command_display)
+						suggestions.push_back(chain_prefix + command_display)
 					prev_index = index
 		autocomplete()
 
@@ -1123,72 +1370,135 @@ func _on_text_entered(new_text : String) -> void:
 		add_input_history(new_text)
 		print_line(_get_prompt() + " " + escape_bbcode(new_text))
 		_error_occurred = false
-		var text_split := parse_line_input(new_text)
-		var match_result := _match_command_from_tokens(text_split)
-		var text_command : String = match_result[0]
-		var tokens_consumed : int = match_result[1]
-
-		if text_command != "":
-			var arguments := text_split.slice(tokens_consumed)
-			var console_command : ConsoleCommand = console_commands[text_command]
-
-			# calc is a especial command that needs special treatment
-			# It gets the rest of the line exactly as typed: re-joining the parsed words would
-			# drop spaces ("1 2" -> "12") and strip quotes and backslashes from string literals.
-			if (text_command.match("calc")):
-				console_command.function.callv([_raw_after_tokens(new_text, tokens_consumed)])
-				if _error_occurred:
-					line_edit.text = new_text
-					line_edit.caret_column = new_text.length()
-				return
-
-			if (arguments.size() < console_command.required):
-				print_error("%s: missing operand. Required %d argument(s)" % [text_command.replace("_", " "), console_command.required])
-				line_edit.text = new_text
-				line_edit.caret_column = new_text.length()
-				return
-			elif (arguments.size() > console_command.arguments.size()):
-				if console_command.arguments.size() > 0:
-					# Join excess tokens into the last argument so multi-word
-					# values (e.g. "help load scene") are preserved.
-					var last := console_command.arguments.size() - 1
-					arguments[last] = " ".join(arguments.slice(last))
-				arguments.resize(console_command.arguments.size())
-
-			# Functions fail to call if passed the incorrect number of arguments, so fill with defaults or blank strings.
-			while (arguments.size() < console_command.arguments.size()):
-				var i := arguments.size()
-				if i < console_command.defaults.size():
-					arguments.append(console_command.defaults[i])
-				else:
-					arguments.append("")
-
-			console_command.function.callv(arguments)
-		else:
-			var first_token := text_split[0]
-			var shorthand_prefix : String = match_result[2]
-			console_unknown_command.emit(first_token)
-			print_error("%s: command not found" % escape_bbcode(first_token))
-			if shorthand_prefix != "":
-				# Shorthand was recognized but didn't resolve — list matching commands
-				var matches : PackedStringArray = []
-				for command_name in console_commands:
-					if not console_commands[command_name].hidden and command_name.begins_with(shorthand_prefix):
-						matches.append(command_name)
-				matches.sort()
-				if matches.size() > 0:
-					var suggestions := ""
-					for m in matches:
-						suggestions += "  [url=cmd://%s][color=#00ff00]%s[/color][/url]\n" % [m, m.replace("_", " ")]
-					print_line("[color=#cccccc]available commands:[/color]\n" + suggestions.strip_edges())
-			else:
-				var suggestion := _find_similar_command("_".join(text_split))
-				if suggestion != "":
-					print_line("[color=#cccccc]-bash: did you mean '[url=cmd://%s][color=#00ff00]%s[/color][/url]'?[/color]" % [suggestion, suggestion.replace("_", " ")])
-
+		_run_line(new_text, 0)
 		if _error_occurred:
 			line_edit.text = new_text
 			line_edit.caret_column = new_text.length()
+
+
+## Runs [param command_line] as if it had been typed, without adding it to the history or
+## touching the input line. Several commands can be chained with ';' ("pause; fps"), and aliases
+## are expanded. With [param echo] the line is printed after the prompt first. Returns false if
+## any command reported an error (print_error()) or was not found.
+func run_command(command_line : String, echo := false) -> bool:
+	if command_line.strip_edges().is_empty():
+		return true
+	if echo:
+		print_line(_get_prompt() + " " + escape_bbcode(command_line))
+	var was_error := _error_occurred
+	_error_occurred = false
+	_run_line(command_line, 0)
+	var ok := not _error_occurred
+	_error_occurred = _error_occurred or was_error
+	return ok
+
+
+## Splits [param text] on ';' that are outside double quotes and not escaped with a backslash.
+## Empty commands are dropped and the escapes are left in place for parse_line_input().
+func split_command_chain(text : String) -> PackedStringArray:
+	var out : PackedStringArray = []
+	var current := ""
+	var in_quotes := false
+	var escaped := false
+	for c in text:
+		if escaped:
+			escaped = false
+			current += c
+		elif c == char(92):
+			escaped = true
+			current += c
+		elif c == '"':
+			in_quotes = !in_quotes
+			current += c
+		elif c == ";" and not in_quotes:
+			if not current.strip_edges().is_empty():
+				out.append(current.strip_edges())
+			current = ""
+		else:
+			current += c
+	if not current.strip_edges().is_empty():
+		out.append(current.strip_edges())
+	return out
+
+
+func _run_line(text : String, alias_depth : int) -> void:
+	for segment in split_command_chain(text):
+		_run_single(segment, alias_depth)
+
+
+## Commands that get the rest of the line exactly as typed instead of parsed arguments.
+const _RAW_ARGUMENT_COMMANDS := ["calc", "alias", "watch"]
+
+
+func _run_single(new_text : String, alias_depth : int) -> void:
+	var text_split := parse_line_input(new_text)
+	if text_split.is_empty():
+		return
+	var match_result := _match_command_from_tokens(text_split)
+	var text_command : String = match_result[0]
+	var tokens_consumed : int = match_result[1]
+
+	# Aliases: a real command with the same name wins.
+	if text_command == "" and console_aliases.has(text_split[0]):
+		if alias_depth >= MAX_ALIAS_DEPTH:
+			print_error("%s: alias nested too deep (max %d); does it refer to itself?" % [escape_bbcode(text_split[0]), MAX_ALIAS_DEPTH])
+			return
+		var rest := _raw_after_tokens(new_text, 1)
+		var expansion : String = console_aliases[text_split[0]]
+		_run_line(expansion + (" " + rest if not rest.is_empty() else ""), alias_depth + 1)
+		return
+
+	if text_command != "":
+		var arguments := text_split.slice(tokens_consumed)
+		var console_command : ConsoleCommand = console_commands[text_command]
+
+		# calc, alias and watch get the rest of the line exactly as typed: re-joining the parsed
+		# words would drop spaces ("1 2" -> "12") and strip quotes and backslashes.
+		if text_command in _RAW_ARGUMENT_COMMANDS and console_command.arguments.size() == 1:
+			console_command.function.callv([_raw_after_tokens(new_text, tokens_consumed)])
+			return
+
+		if (arguments.size() < console_command.required):
+			print_error("%s: missing operand. Required %d argument(s)" % [text_command.replace("_", " "), console_command.required])
+			return
+		elif (arguments.size() > console_command.arguments.size()):
+			if console_command.arguments.size() > 0:
+				# Join excess tokens into the last argument so multi-word
+				# values (e.g. "help load scene") are preserved.
+				var last := console_command.arguments.size() - 1
+				arguments[last] = " ".join(arguments.slice(last))
+			arguments.resize(console_command.arguments.size())
+
+		# Functions fail to call if passed the incorrect number of arguments, so fill with defaults or blank strings.
+		while (arguments.size() < console_command.arguments.size()):
+			var i := arguments.size()
+			if i < console_command.defaults.size():
+				arguments.append(console_command.defaults[i])
+			else:
+				arguments.append("")
+
+		console_command.function.callv(arguments)
+	else:
+		var first_token := text_split[0]
+		var shorthand_prefix : String = match_result[2]
+		console_unknown_command.emit(first_token)
+		print_error("%s: command not found" % escape_bbcode(first_token))
+		if shorthand_prefix != "":
+			# Shorthand was recognized but didn't resolve — list matching commands
+			var matches : PackedStringArray = []
+			for command_name in console_commands:
+				if not console_commands[command_name].hidden and command_name.begins_with(shorthand_prefix):
+					matches.append(command_name)
+			matches.sort()
+			if matches.size() > 0:
+				var suggestions := ""
+				for m in matches:
+					suggestions += "  [url=cmd://%s][color=#00ff00]%s[/color][/url]\n" % [m, m.replace("_", " ")]
+				print_line("[color=#cccccc]available commands:[/color]\n" + suggestions.strip_edges())
+		else:
+			var suggestion := _find_similar_command("_".join(text_split))
+			if suggestion != "":
+				print_line("[color=#cccccc]-bash: did you mean '[url=cmd://%s][color=#00ff00]%s[/color][/url]'?[/color]" % [suggestion, suggestion.replace("_", " ")])
 
 
 func _on_line_edit_text_changed(new_text : String) -> void:
@@ -1198,7 +1508,35 @@ func _on_line_edit_text_changed(new_text : String) -> void:
 
 
 
+## Splits [param text] at its last unquoted ';' into [already typed commands + "; ", last command].
+func _split_chain_prefix(text : String) -> Array:
+	var cut := -1
+	var in_quotes := false
+	var escaped := false
+	for i in range(text.length()):
+		var c := text[i]
+		if escaped:
+			escaped = false
+		elif c == char(92):
+			escaped = true
+		elif c == '"':
+			in_quotes = !in_quotes
+		elif c == ";" and not in_quotes:
+			cut = i
+	if cut == -1:
+		return ["", text]
+	return [text.substr(0, cut).strip_edges() + "; ", text.substr(cut + 1).strip_edges(true, false)]
+
+
 func _get_dropdown_matches(text : String) -> Array[String]:
+	var chain := _split_chain_prefix(text)
+	if chain[0] != "":
+		var chained : Array[String] = []
+		if str(chain[1]).is_empty():
+			return chained
+		for m in _get_dropdown_matches(chain[1]):
+			chained.append(chain[0] + m)
+		return chained
 	var matches : Array[String] = []
 	if " " in text:
 		# Commands can span several words ("load scene"), so find the longest command the typed
@@ -1331,6 +1669,7 @@ func _on_dropdown_item_pressed(match_text : String) -> void:
 
 
 func _on_dropdown_item_hover(match_text : String, btn : Button) -> void:
+	match_text = _split_chain_prefix(match_text)[1]
 	# Resolve command name (replace spaces with underscores for lookup)
 	var cmd_name := match_text.replace(" ", "_")
 	# If it contains a parameter (e.g. "load scene my_scene"), use only the command part
