@@ -37,6 +37,10 @@ func register_all() -> void:
 	console.add_command("calc", calculate, ["mathematical expression to evaluate"], 0, "Evaluates the math passed in for quick arithmetic.")
 	console.add_command("exec", exec, ["filename"], 1, "Execute a script.")
 	console.add_command("list_scripts", list_scripts, 0, 0, "Lists all script .txt files in the user:// directory.")
+	console.add_command("alias", alias, ["name and command"], 0, "Lists aliases, shows one, or makes a name run a command line (alias name command; command2).")
+	console.add_command("unalias", unalias, ["name"], 1, "Removes an alias.")
+	console.add_command("watch", watch, ["expression"], 0, "Shows an expression's value live in an on-screen overlay; no argument lists watches.")
+	console.add_command("unwatch", unwatch, ["expression or all"], 0, "Removes a watch, or every watch with 'all'.")
 
 	# Scene management
 	console.add_command("pause", pause, 0, 0, "Pauses node processing.")
@@ -136,6 +140,8 @@ func help(command_name: String = "") -> void:
 [color=#888888]  Utility[/color]
   [url=cmd://calc][color=#00ff00]calc[/color][/url]             Evaluate a mathematical expression
   [url=cmd://exec][color=#00ff00]exec[/color][/url]             Execute commands from a script file
+  [url=cmd://alias][color=#00ff00]alias[/color][/url] / [url=cmd://unalias][color=#00ff00]unalias[/color][/url]  Name a command line (alias r restart)
+  [url=cmd://watch][color=#00ff00]watch[/color][/url] / [url=cmd://unwatch][color=#00ff00]unwatch[/color][/url]  Show a value live on screen
 
 [color=#888888]  Display[/color]
   [url=cmd://console_full][color=#00ff00]console full[/color][/url]     Set console to full window mode
@@ -182,6 +188,7 @@ func help(command_name: String = "") -> void:
   [color=#5555ff]Up/Down[/color]           Navigate command history
   [color=#5555ff]PageUp/PageDown[/color]   Scroll output buffer
   [color=#5555ff]Tab[/color]              Auto-complete; press again to cycle
+  [color=#5555ff];[/color]                Chain commands: [color=#00ff00]pause; fps[/color]
   [color=#5555ff]Ctrl+~[/color]           Cycle console position
   [color=#5555ff]Ctrl+[[/color]           Decrease transparency
   [color=#5555ff]Ctrl+][/color]           Increase transparency
@@ -353,18 +360,105 @@ func exec(filename : String) -> void:
 	if filename.contains("..") or filename.is_absolute_path():
 		console.print_error("exec: scripts must be inside user:// (got '%s')" % _e(filename))
 		return
+	var path := "user://%s.txt" % [filename.trim_suffix(".txt")]
+	if not FileAccess.file_exists(path):
+		console.print_error("%s: No such file or directory" % [_e(path)])
+		return
+	run_script_file(path)
+
+
+## Runs every command in the script at [param path], one per line, echoing each after the
+## prompt. Blank lines and lines starting with # or // are skipped, and a line may chain several
+## commands with ';'. Script lines are not added to the command history. Returns false if the
+## file could not be opened or scripts are nested too deep.
+func run_script_file(path : String) -> bool:
 	if _exec_depth >= MAX_EXEC_DEPTH:
 		console.print_error("exec: nested too deep (max %d); does a script exec itself?" % MAX_EXEC_DEPTH)
-		return
-	var path := "user://%s.txt" % [filename]
+		return false
 	var script := FileAccess.open(path, FileAccess.READ)
-	if (script):
-		_exec_depth += 1
-		while (!script.eof_reached()):
-			console._on_text_entered(script.get_line())
-		_exec_depth -= 1
-	else:
+	if not script:
 		console.print_error("%s: No such file or directory" % [_e(path)])
+		return false
+	_exec_depth += 1
+	while not script.eof_reached():
+		var line := script.get_line().strip_edges()
+		if line.is_empty() or line.begins_with("#") or line.begins_with("//"):
+			continue
+		console.run_command(line, true)
+	_exec_depth -= 1
+	return true
+
+
+# ---- Aliases and watches ----
+
+func alias(text : String) -> void:
+	text = text.strip_edges()
+	if text.is_empty():
+		var names : Array = console.console_aliases.keys()
+		if names.is_empty():
+			console.print_line("[color=#888888]no aliases; try[/color] [color=#00ff00]alias r restart[/color]")
+			return
+		names.sort()
+		console.print_line("[color=#ffff55]ALIASES (%d)[/color]" % names.size())
+		for alias_name in names:
+			console.print_line("  [color=#00ff00]%s[/color] = %s" % [_e(alias_name), _e(console.console_aliases[alias_name])])
+		return
+	var space := text.find(" ")
+	if space == -1:
+		if console.console_aliases.has(text):
+			console.print_line("[color=#00ff00]%s[/color] = %s" % [_e(text), _e(console.console_aliases[text])])
+		else:
+			console.print_error("alias: %s: not found" % _e(text))
+		return
+	var alias_name := text.substr(0, space)
+	var command_line := text.substr(space + 1).strip_edges()
+	# alias name "cmd; cmd2" -> drop the quotes that kept the ';' from splitting the line.
+	if command_line.length() >= 2 and command_line.begins_with("\"") and command_line.ends_with("\"") and command_line.count("\"") == 2:
+		command_line = command_line.substr(1, command_line.length() - 2)
+	if alias_name.contains(";") or command_line.is_empty():
+		console.print_error("alias: usage: alias <name> <command line>")
+		return
+	if console.console_commands.has(alias_name):
+		console.print_warning("alias: '%s' is a command, which takes precedence over the alias" % _e(alias_name))
+	console.add_alias(alias_name, command_line)
+	console.print_info("alias %s = %s" % [_e(alias_name), _e(command_line)])
+
+
+func unalias(alias_name : String) -> void:
+	if not console.console_aliases.has(alias_name):
+		console.print_error("unalias: %s: not found" % _e(alias_name))
+		return
+	console.remove_alias(alias_name)
+
+
+func watch(expression : String) -> void:
+	expression = expression.strip_edges()
+	if expression.is_empty():
+		var labels : PackedStringArray = console.get_watch_labels()
+		if labels.is_empty():
+			console.print_line("[color=#888888]no watches; try[/color] [color=#00ff00]watch Engine.get_frames_per_second()[/color]")
+			return
+		console.print_line("[color=#ffff55]WATCHES (%d)[/color]" % labels.size())
+		for label in labels:
+			console.print_line("  [color=#00ff00]%s[/color] = %s" % [_e(label), _e(console.get_watch_text(label))])
+		return
+	var test := Expression.new()
+	if test.parse(expression, PackedStringArray(console.get_expression_globals().keys())) != OK:
+		console.print_error("watch: %s" % _e(test.get_error_text()))
+		return
+	console.add_watch(expression, expression)
+	console.print_info("watching %s" % _e(expression))
+
+
+func unwatch(label : String) -> void:
+	label = label.strip_edges()
+	if label.is_empty() or label == "all":
+		console.clear_watches()
+		return
+	if not label in console.get_watch_labels():
+		console.print_error("unwatch: %s: not watched" % _e(label))
+		return
+	console.remove_watch(label)
 
 
 func list_scripts() -> void:
@@ -742,6 +836,7 @@ func _show_command_help(command_name: String) -> void:
 	# Resolve aliases to their canonical entry
 	var aliases := {"exit": "quit", "reload": "restart", "unmute": "mute",
 		"volume_up": "volume", "volume_down": "volume",
+		"unalias": "alias", "unwatch": "watch",
 		"echo_warning": "echo", "echo_info": "echo", "echo_error": "echo",
 		"console_bottom": "console_full", "console_top": "console_full",
 		"console_left": "console_full", "console_right": "console_full",
@@ -969,7 +1064,46 @@ func _build_help_pages() -> Dictionary:
 [color=#ffff55]NOTES[/color]
   The [color=#888888]user://[/color] directory is platform-specific. On Linux it is typically
   [color=#888888]~/.local/share/<project_name>/[/color].
-  Blank lines and unrecognised commands are silently skipped.
+  Blank lines and lines starting with [color=#888888]#[/color] or [color=#888888]//[/color] are skipped; a line can chain
+  commands with [color=#888888];[/color]. Script lines are not added to the history.
+  [color=#888888]user://autoexec.txt[/color] runs by itself at start-up (Project Settings:
+  [color=#888888]console/autoexec_file[/color]; empty turns it off).
+
+""",
+# -------
+"alias": """[color=#ffff55]ALIAS[/color]                                         [color=#888888]utility[/color]
+
+  [color=#00ff00]alias[/color] [color=#5555ff]<name> <command line>[/color]  [color=#888888]see also:[/color] [color=#00ff00]unalias[/color] [color=#5555ff]<name>[/color]
+
+[color=#ffff55]DESCRIPTION[/color]
+  Makes a one-word name run a command line. Words typed after the
+  alias are appended to it. Quote the command line to chain several
+  commands with [color=#888888];[/color]. With no arguments, lists every alias.
+  Put aliases in [color=#888888]user://autoexec.txt[/color] to keep them between sessions.
+
+[color=#ffff55]EXAMPLES[/color]
+  [color=#00ff00]alias[/color] r restart
+  [color=#00ff00]alias[/color] slowmo "timescale 0.25; fps"
+  [color=#00ff00]alias[/color] say echo
+  [color=#00ff00]unalias[/color] r
+
+""",
+# -------
+"watch": """[color=#ffff55]WATCH[/color]                                         [color=#888888]utility[/color]
+
+  [color=#00ff00]watch[/color] [color=#5555ff]<expression>[/color]  [color=#888888]see also:[/color] [color=#00ff00]unwatch[/color] [color=#5555ff]<expression>|all[/color]
+
+[color=#ffff55]DESCRIPTION[/color]
+  Shows the value of a GDScript expression in an overlay in the
+  top-right corner, refreshed ten times a second, even with the
+  console closed. The expression runs on the current scene, so its
+  properties and methods can be used directly. With no argument,
+  lists the watches and their values.
+
+[color=#ffff55]EXAMPLES[/color]
+  [color=#00ff00]watch[/color] Engine.get_frames_per_second()
+  [color=#00ff00]watch[/color] get_node("Player").position
+  [color=#00ff00]unwatch[/color] all
 
 """,
 # ---- Display ----

@@ -5,6 +5,10 @@ const CONSOLE_THEME : String = &"console/theme"
 const CONSOLE_ENABLE_ON_RELEASE : String = &"console/enable_on_release_build"
 ## Whether ` (and Ctrl+`) opens the console; read by rabbit_console.gd as a bool.
 const CONSOLE_TOGGLE_KEY : String = &"console/toggle_key"
+## Console script run at start-up; read by rabbit_console.gd (autoexec_path). Empty turns it off.
+const CONSOLE_AUTOEXEC_FILE : String = &"console/autoexec_file"
+## Show push_error()/push_warning() and script errors in the console (Godot 4.5+).
+const CONSOLE_CAPTURE_ENGINE_ERRORS : String = &"console/capture_engine_errors"
 const AUTOLOAD_NAME := "Console"
 const AUTOLOAD_PATH := "res://addons/rabbit_developer_console/rabbit_console.gd"
 
@@ -24,6 +28,14 @@ func _enter_tree():
 	})
 	_register_setting(CONSOLE_TOGGLE_KEY, true, {
 		"name": CONSOLE_TOGGLE_KEY,
+		"type": TYPE_BOOL,
+	})
+	_register_setting(CONSOLE_AUTOEXEC_FILE, "user://autoexec.txt", {
+		"name": CONSOLE_AUTOEXEC_FILE,
+		"type": TYPE_STRING,
+	})
+	_register_setting(CONSOLE_CAPTURE_ENGINE_ERRORS, true, {
+		"name": CONSOLE_CAPTURE_ENGINE_ERRORS,
 		"type": TYPE_BOOL,
 	})
 

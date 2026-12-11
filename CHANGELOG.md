@@ -4,6 +4,29 @@ All notable changes to the Rabbit Developer Console addon are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the addon uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-11
+
+### Added
+- Command chaining: separate commands with `;` (`create dvd 10; dvd speed 300`). Quoted or
+  escaped (`\;`) semicolons are kept. Tab completion and the dropdown complete the last command.
+- Aliases: `alias [name] [command line]`, `unalias <name>`, and `Console.add_alias()` /
+  `remove_alias()`. Words typed after an alias are appended; registered commands win over
+  aliases; self-referencing aliases stop with an error.
+- Autoexec: `user://autoexec.txt` runs after the first frame (`console/autoexec_file` project
+  setting, `Console.autoexec_path`; empty turns it off). Not run in locked release builds.
+- `exec` scripts skip blank lines and `#` / `//` comments, accept chained commands, accept an
+  optional `.txt` suffix, and no longer add their lines to the command history.
+- Watch overlay: `watch [expression]`, `unwatch <expression|all>`, and `Console.add_watch()`
+  (Callable or expression), `remove_watch()`, `clear_watches()`. Expressions run on the current
+  scene and can use engine singletons and autoloads.
+- Engine errors and warnings (`push_error()`, `push_warning()`, script errors) are shown in the
+  console on Godot 4.5+ through a `Logger` (`console/capture_engine_errors`, default on).
+- `Console.run_command(line, echo)` runs a command line from code and reports success.
+
+### Changed
+- The plugin is listed as **Rabbit Developer Console** (was "Developer Console") in
+  Project Settings → Plugins.
+
 ## [1.3.0] - 2026-12-11
 
 ### Added
@@ -50,7 +73,8 @@ gdUnit4 test suite.
 Initial releases, based on jitspoe's Godot Console: terminal-style UI, built-in commands,
 custom commands, autocomplete, history and themes.
 
-[1.3.0]: https://github.com/Lost-Rabbit-Digital/lrd_developer_console/compare/5219506...HEAD
+[1.4.0]: https://github.com/Lost-Rabbit-Digital/lrd_developer_console/compare/7c33656...HEAD
+[1.3.0]: https://github.com/Lost-Rabbit-Digital/lrd_developer_console/compare/5219506...7c33656
 [1.2.1]: https://github.com/Lost-Rabbit-Digital/lrd_developer_console/commit/5219506
 [1.2.0]: https://github.com/Lost-Rabbit-Digital/lrd_developer_console/commit/ad76b29
 [1.1.0]: https://github.com/Lost-Rabbit-Digital/lrd_developer_console/commit/7b6510a

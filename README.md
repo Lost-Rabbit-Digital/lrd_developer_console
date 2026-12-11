@@ -1,6 +1,6 @@
 # Rabbit Developer Console
 
-<img src="plugin_icon.png" width="64" height="64" alt="Developer Console icon">
+<img src="plugin_icon.png" width="64" height="64" alt="Rabbit Developer Console icon">
 
 A Godot 4 in-game developer console with a Linux terminal theme. Press <kbd>~</kbd> to open it during gameplay and execute commands. Based on Jitspoe's original Developer Console addon.
 
@@ -12,11 +12,13 @@ A Godot 4 in-game developer console with a Linux terminal theme. Press <kbd>~</k
 
 ## Screenshots
 
-![Main console view](screenshot_1.png)
+![Parameter autocomplete over the 2D demo](screenshot_1.png)
 
-![Help menu](screenshot_2.png)
+![Chained commands and an alias](screenshot_2.png)
 
-![Example game with console](screenshot_3.png)
+![Live watch overlay](screenshot_3.png)
+
+More screenshots and an animated demo are in [`media/`](media/).
 
 ---
 
@@ -27,6 +29,11 @@ A Godot 4 in-game developer console with a Linux terminal theme. Press <kbd>~</k
 - **Custom commands** — register your own commands from any script
 - **Autocomplete** — press <kbd>Tab</kbd> to cycle through matching commands and parameters
 - **Command history** — <kbd>Up</kbd>/<kbd>Down</kbd> arrows to recall previous input, persisted across sessions
+- **Command chaining** — run several commands in one line with `;` (`pause; fps`); quote or escape (`\;`) a literal semicolon
+- **Aliases** — `alias slowmo "timescale 0.25; fps"` or `Console.add_alias()`; words typed after an alias are appended
+- **Autoexec** — `user://autoexec.txt` runs at start-up (aliases, cheats, test setup); `exec` scripts skip `#` and `//` comments
+- **Watch overlay** — `watch <expression>` pins a live value (scene properties, `Engine`, autoloads) on screen, even with the console closed; `Console.add_watch()` takes a Callable too
+- **Engine errors in the console** — `push_error()`, `push_warning()` and script errors show up in the console (Godot 4.5+; `console/capture_engine_errors`)
 - **Font scaling** — <kbd>Ctrl</kbd>+scroll wheel to resize text on the fly
 - **Fullscreen toggle** — <kbd>Ctrl</kbd>+<kbd>~</kbd> to expand the console
 - **Custom themes** — set a `.tres` theme via Project Settings (`console/theme`)
@@ -56,7 +63,7 @@ A Godot 4 in-game developer console with a Linux terminal theme. Press <kbd>~</k
            ├── GENERATE_DEBUG_COMMANDS.md
            └── LICENSE
    ```
-2. **Project → Project Settings → Plugins** → enable **Developer Console**
+2. **Project → Project Settings → Plugins** → enable **Rabbit Developer Console**
 3. The `Console` autoload singleton is added automatically
 
 ---
@@ -73,6 +80,7 @@ Press <kbd>~</kbd> (backtick/tilde) during gameplay to open the console.
 | <kbd>Esc</kbd> | Close console |
 | <kbd>Ctrl</kbd>+<kbd>~</kbd> | Toggle fullscreen console |
 | <kbd>Tab</kbd> | Autocomplete (press again to cycle) |
+| <kbd>;</kbd> | Separate chained commands (`create dvd 10; dvd speed 300`) |
 | <kbd>Up</kbd> / <kbd>Down</kbd> | Navigate command history |
 | <kbd>PageUp</kbd> / <kbd>PageDown</kbd> | Scroll output |
 | <kbd>Ctrl</kbd>+Scroll | Adjust font size |
@@ -85,7 +93,7 @@ Type `help` for a categorized list of built-in commands, or `commands_list` for 
 |---|---|
 | **General** | `quit`, `exit`, `clear`, `delete_history`, `help`, `commands`, `commands_list` |
 | **Output** | `echo`, `echo_warning`, `echo_info`, `echo_error` |
-| **Utility** | `calc <expr>` (`calc 10 / 4` prints `2.5`), `exec <script>` |
+| **Utility** | `calc <expr>` (`calc 10 / 4` prints `2.5`), `exec <script>`, `list_scripts`, `alias [name] [command line]`, `unalias <name>`, `watch [expression]`, `unwatch <expression\|all>` |
 | **Display** | `fullscreen`, `halfscreen`, `transparency <0-100>` |
 | **Time** | `timescale <speed>` |
 | **Scene** | `pause`, `unpause`, `restart`, `reload`, `load_scene <path>`, `list_scenes`, `scene_info` |
@@ -130,6 +138,19 @@ Console.remove_command(name: String)
 # Add autocomplete suggestions for a command's parameters
 Console.add_command_autocomplete_list(name: String, param_list: PackedStringArray)
 
+# Aliases: a one-word name for a command line (may chain commands with ';')
+Console.add_alias("tp", "teleport")        # "tp 10 20" runs "teleport 10 20"
+Console.remove_alias("tp")
+
+# Run a command line from code (chaining and aliases work; not added to history)
+var ok: bool = Console.run_command("pause; fps")
+
+# Watch overlay: a Callable, or an expression evaluated on the current scene
+Console.add_watch("hp", func(): return player.health)
+Console.add_watch("enemies", "get_tree().get_nodes_in_group('enemies').size()")
+Console.remove_watch("hp")
+Console.clear_watches()
+
 # Output helpers (these render BBCode)
 Console.print_line(text)
 Console.print_error(text)
@@ -168,7 +189,41 @@ Console.enable_on_release_build: bool   # Allow console in release builds (takes
 Console.pause_enabled: bool             # Pause the game while console is open
 Console.block_game_input: bool          # Keep the game from reacting to typing (default true)
 Console.font_size: int                  # Override font size (-1 for default)
+Console.autoexec_path: String           # Script run at start-up (default user://autoexec.txt, "" = off)
+Console.capture_engine_errors: bool     # Show engine errors/warnings in the console (Godot 4.5+)
+Console.watch_refresh_interval: float   # Seconds between watch overlay refreshes (default 0.1)
 ```
+
+### Scripts, Aliases and Autoexec
+
+`exec <name>` runs `user://<name>.txt`, one command per line. Blank lines and lines starting with `#`
+or `//` are skipped, and a line can chain commands with `;`. At start-up, after the first frame (so
+the main scene's commands exist), the console runs `user://autoexec.txt` if it exists; change or
+clear the path with the **Console → Autoexec File** project setting (`console/autoexec_file`).
+Autoexec is skipped while the console is locked in a release build.
+
+```text
+# user://autoexec.txt
+alias r restart
+alias slowmo "timescale 0.25; fps"
+watch Engine.get_frames_per_second()
+```
+
+### Watches
+
+`watch <expression>` shows a GDScript expression's value in the top-right corner, refreshed ten times
+a second, whether or not the console is open. The expression runs on the current scene, so its
+properties and methods are available directly (`watch dvds.size()`), as are engine singletons
+(`Engine`, `Input`, `OS`...) and autoloads by name. `watch` with no argument lists watches;
+`unwatch <expression>` or `unwatch all` removes them.
+
+### Engine Errors
+
+On Godot 4.5+ the console registers a `Logger` so `push_error()`, `push_warning()`, script and
+shader errors are printed in the console (with their file and line) while still going to the
+Output panel and log file. Turn it off with **Console → Capture Engine Errors**
+(`console/capture_engine_errors`) or `Console.capture_engine_errors = false` before the console
+starts. On Godot 4.3/4.4 this feature is skipped.
 
 ### Untrusted Text and Links
 
