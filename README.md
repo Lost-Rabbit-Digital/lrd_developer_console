@@ -51,7 +51,10 @@ A Godot 4 in-game developer console with a Linux terminal theme. Press <kbd>~</k
            ├── plugin.cfg
            ├── rabbit_console_plugin.gd
            ├── rabbit_console.gd
-           └── builtin_commands.gd
+           ├── builtin_commands.gd
+           ├── demo_scenes/
+           ├── GENERATE_DEBUG_COMMANDS.md
+           └── LICENSE
    ```
 2. **Project → Project Settings → Plugins** → enable **Developer Console**
 3. The `Console` autoload singleton is added automatically
@@ -215,7 +218,7 @@ pause the game while the console is open.
 
 ### Generating Debug Commands with AI
 
-See [`GENERATE_DEBUG_COMMANDS.md`](GENERATE_DEBUG_COMMANDS.md) for a ready-to-use prompt that automatically scans your project and generates a complete `debug_console_commands.gd` file with project-specific commands.
+See [`GENERATE_DEBUG_COMMANDS.md`](addons/rabbit_developer_console/GENERATE_DEBUG_COMMANDS.md) (shipped inside the addon folder) for a ready-to-use prompt that automatically scans your project and generates a complete `debug_console_commands.gd` file with project-specific commands.
 
 ---
 
@@ -245,6 +248,12 @@ To ship the console in release builds, either:
 Made by [Lost Rabbit Digital](https://lostrabbit.digital/) · [Discord](https://discord.gg/Y7caBf7gBj)
 
 MIT — see [LICENSE](LICENSE)
+
+## More from Lost Rabbit Digital
+- [Spud Customs on Steam](https://store.steampowered.com/app/3291880/): our Godot game, which ships with this console
+- [LRD NPC Bundle](https://lost-rabbit-digital.itch.io/lrd-npc-bundle): 3D NPCs that climb, vault, queue and do jobs (Godot 4.7+, paid)
+- [LRD Living World Bundle](https://lost-rabbit-digital.itch.io/lrd-living-world-bundle): 64 km open-world terrain with wildlife (Godot 4.7+, paid)
+- [All our Godot tools on itch.io](https://lost-rabbit-digital.itch.io)
 
 ---
 
