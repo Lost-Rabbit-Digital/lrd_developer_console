@@ -218,7 +218,7 @@ func test_unknown_command_emits_signal() -> void:
 func test_safe_external_url_accepts_web_links() -> void:
 	var console := _make_console()
 	for url in [
-		"https://discord.gg/Y7caBf7gBj",
+		"https://example.org",
 		"http://example.com",
 		"HTTPS://Example.com/path?q=1#frag",
 		"https://example.com:8443/a/b",

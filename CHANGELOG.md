@@ -4,6 +4,12 @@ All notable changes to the Rabbit Developer Console addon are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the addon uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-11
+
+### Removed
+- The built-in `discord` command. It printed our Discord link inside your players' games; the
+  console now ships no links or promotion. The link stays in the README.
+
 ## [1.4.0] - 2026-12-11
 
 ### Added
