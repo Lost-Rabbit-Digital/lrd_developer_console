@@ -25,7 +25,6 @@ func register_all() -> void:
 	console.add_command("commands_list", commands_list, 0, 0, "Lists all commands and their descriptions.")
 	console.add_command("commands", commands, 0, 0, "Lists commands with no descriptions.")
 	console.add_command("close", close, 0, 0, "Closes the console window.")
-	console.add_command("discord", discord, 0, 0, "Prints the link to the Rabbit Developer Console Discord server.")
 
 	# Output
 	console.add_command("echo", console.print_line, ["string"], 1, "Prints given string to the console.")
@@ -112,9 +111,6 @@ func delete_history() -> void:
 	DirAccess.remove_absolute(console.resolved_history_path())
 
 
-func discord() -> void:
-	console.print_line("Join the Rabbit Developer Console Discord: [url=https://discord.gg/Y7caBf7gBj]https://discord.gg/Y7caBf7gBj[/url]")
-
 func help(command_name: String = "") -> void:
 	if not command_name.is_empty():
 		_show_command_help(command_name.to_lower().strip_edges().replace(" ", "_"))
@@ -127,7 +123,6 @@ func help(command_name: String = "") -> void:
   [url=cmd://commands][color=#00ff00]commands[/color][/url]         List available commands
   [url=cmd://commands_list][color=#00ff00]commands list[/color][/url]    List commands with usage details
   [url=cmd://delete_history][color=#00ff00]delete history[/color][/url]   Clear command history
-  [url=cmd://discord][color=#00ff00]discord[/color][/url]          Show the Discord server link
   [url=cmd://help][color=#00ff00]help[/color][/url]             Show this help message
   [url=cmd://quit][color=#00ff00]quit[/color][/url] / [url=cmd://quit][color=#00ff00]exit[/color][/url]     Terminate the application
 
