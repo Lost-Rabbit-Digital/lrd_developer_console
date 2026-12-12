@@ -273,6 +273,8 @@ pause the game while the console is open.
 
 ### Generating Debug Commands with AI
 
+Using a coding agent? [`addons/rabbit_developer_console/SKILL.md`](addons/rabbit_developer_console/SKILL.md) teaches it this addon's API.
+
 See [`GENERATE_DEBUG_COMMANDS.md`](addons/rabbit_developer_console/GENERATE_DEBUG_COMMANDS.md) (shipped inside the addon folder) for a ready-to-use prompt that automatically scans your project and generates a complete `debug_console_commands.gd` file with project-specific commands.
 
 ---
