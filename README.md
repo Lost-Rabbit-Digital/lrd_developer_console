@@ -178,7 +178,7 @@ Console.font_size = 18        # Set font size (-1 = default)
 ```gdscript
 Console.console_opened       # Emitted when the console is shown
 Console.console_closed       # Emitted when the console is hidden
-Console.console_unknown_command  # Emitted when an unrecognized command is entered
+Console.console_unknown_command(command: String)  # Emitted with the unrecognized first word
 ```
 
 ### Properties
@@ -272,6 +272,8 @@ Set `Console.block_game_input = false` to turn all of this off, or `Console.paus
 pause the game while the console is open.
 
 ### Generating Debug Commands with AI
+
+Using a coding agent? [`addons/rabbit_developer_console/SKILL.md`](addons/rabbit_developer_console/SKILL.md) teaches it this addon's API.
 
 See [`GENERATE_DEBUG_COMMANDS.md`](addons/rabbit_developer_console/GENERATE_DEBUG_COMMANDS.md) (shipped inside the addon folder) for a ready-to-use prompt that automatically scans your project and generates a complete `debug_console_commands.gd` file with project-specific commands.
 
