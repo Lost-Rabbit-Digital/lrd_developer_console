@@ -178,7 +178,7 @@ Console.font_size = 18        # Set font size (-1 = default)
 ```gdscript
 Console.console_opened       # Emitted when the console is shown
 Console.console_closed       # Emitted when the console is hidden
-Console.console_unknown_command  # Emitted when an unrecognized command is entered
+Console.console_unknown_command(command: String)  # Emitted with the unrecognized first word
 ```
 
 ### Properties

@@ -44,7 +44,7 @@ var _line_edit_style : StyleBoxFlat
 
 signal console_opened
 signal console_closed
-signal console_unknown_command
+signal console_unknown_command(command: String)
 
 
 class ConsoleCommand:
