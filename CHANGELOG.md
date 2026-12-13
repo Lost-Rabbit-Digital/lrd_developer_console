@@ -4,6 +4,14 @@ All notable changes to the Rabbit Developer Console addon are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the addon uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- `SKILL.md` (the agent guide) now says what the dispatcher does with extra and missing words,
+  that defaults arrive as strings, and that a handler whose parameters do not bind (an
+  `int`-typed parameter, a wrong parameter count) is a silent no-op that `run_command()` still
+  reports as success. It also shows how to fetch the autoload from a headless `-s` script.
+
 ## [1.4.1] - 2026-12-11
 
 ### Removed

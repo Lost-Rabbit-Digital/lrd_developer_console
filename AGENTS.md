@@ -14,6 +14,7 @@ commands and an API for games to register their own. It runs inside players' gam
 | `addons/rabbit_developer_console/rabbit_console_plugin.gd` | `EditorPlugin`: registers the `console/*` project settings and the `Console` autoload |
 | `addons/rabbit_developer_console/plugin.cfg` | Name, version, `min_godot_version="4.3"` |
 | `addons/rabbit_developer_console/GENERATE_DEBUG_COMMANDS.md` | User-facing LLM prompt that writes a game's `debug_console_commands.gd` |
+| `addons/rabbit_developer_console/SKILL.md` | The agent guide that ships with the addon: how a game registers commands, aliases and watches and checks them headless. Linked from the README |
 | `addons/rabbit_developer_console/demo_scenes/` | 2D/3D demo scenes (the dev project's main scene) |
 | `tests/unit/test_*.gd` | gdUnit4 suites |
 | `addons/gdUnit4`, `addons/lrd_profiler_debugger` | Vendored, dev-only (pinned in `lrd_addons.cfg`); never edit them here, never ship them |
@@ -43,6 +44,7 @@ same two commands but is manual-only; test locally.
 5. **Untrusted text**: print it with `print_plain()` / `escape_bbcode()`; only `http(s)://` links are ever opened.
 6. **Project settings**: register new `console/*` settings in `rabbit_console_plugin.gd` with `_register_setting()` (default must match the reader's fallback). Don't make registration save `project.godot`; only adding the autoload does.
 7. **ZIPs ship only the addon folder** (`.gitattributes` export-ignore). Anything users need must live in `addons/rabbit_developer_console/`.
+8. **`SKILL.md` is part of the product.** When you change `add_command`, `run_command`, argument handling or a public API method, update its examples in the same change and run them (a `-s` probe that registers a command and calls `run_command()` is enough); a stale example misleads every project that installed the addon.
 
 ## Releasing
 

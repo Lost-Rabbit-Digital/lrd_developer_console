@@ -40,7 +40,10 @@ func _give_item(item_id: String, count: String) -> void:
 ```
 
 Arguments arrive as `String`. The handler must take exactly as many parameters as the argument
-list declares; missing optional ones are filled from `defaults` or `""`.
+list declares; missing optional ones are filled from `defaults` (stringified, so `1` arrives as
+`"1"`) or `""`. Words typed beyond the declared arguments are joined into the last one
+(`give sword 3 extra` hands `count` the text `"3 extra"`), and fewer than `required` words print
+an error and the handler is not called.
 
 ### 2. Multi-word commands
 
@@ -124,8 +127,14 @@ assert(Console.run_command("give sword 3"))
 assert(not Console.run_command("nosuchcommand"))
 ```
 
-`run_command()` returns false when a command is unknown or calls `print_error()`. In the addon's
-own repo, tests are gdUnit4:
+`run_command()` returns false when a command is unknown, is missing a required argument or calls
+`print_error()`. It returns **true** when the handler could not be called at all (see the first
+gotcha below), so also assert the handler's effect, not just the return value.
+
+A `-s` SceneTree script cannot name the autoload at compile time (`Identifier not found: Console`).
+Wait a frame and fetch it: `var console: Node = root.get_node("Console")`.
+
+In the addon's own repo, tests are gdUnit4 (the run ends `Overall Summary: N test cases | 0 errors | 0 failures`):
 
 ```bash
 godot --headless --path . --import
@@ -135,7 +144,9 @@ godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://
 ## Gotchas
 
 - Handler parameter count must match the declared arguments or `callv()` fails. Type handler
-  parameters as `String` (or untyped) and convert yourself; `int` parameters will not bind.
+  parameters as `String` (or untyped) and convert yourself; `int` parameters will not bind. A
+  failed call is a silent no-op: nothing is logged, nothing runs, and `run_command()` still
+  returns true. Check a new command by typing it and looking for its effect.
 - A registered command beats an alias of the same name.
 - Locked in release (non-debug) exports by default: <kbd>~</kbd> does nothing and history is not
   saved. Set `console/enable_on_release_build` or `Console.enable_on_release_build = true` to ship it.
